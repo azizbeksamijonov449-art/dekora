@@ -416,8 +416,9 @@
           <button type="button" id="btnCycleMonthly" class="px-4 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white transition">Oylik</button>
           <button type="button" id="btnCycleYearly" class="px-4 py-1.5 rounded-lg text-xs font-bold ui-muted transition">Yillik (-8%)</button>
         </div>
-        <div class="inline-flex ui-surface-2 p-1 rounded-xl border">
-          <button type="button" data-pay="payme" class="pay-provider-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-600 text-white transition">Payme</button>
+        <div class="inline-flex flex-wrap justify-center ui-surface-2 p-1 rounded-xl border gap-0.5">
+          <button type="button" data-pay="card_p2p" class="pay-provider-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white transition">💳 Karta</button>
+          <button type="button" data-pay="payme" class="pay-provider-btn px-3 py-1.5 rounded-lg text-xs font-bold ui-muted transition">Payme</button>
           <button type="button" data-pay="click" class="pay-provider-btn px-3 py-1.5 rounded-lg text-xs font-bold ui-muted transition">Click</button>
           <button type="button" data-pay="uzum" class="pay-provider-btn px-3 py-1.5 rounded-lg text-xs font-bold ui-muted transition">Uzum</button>
           <button type="button" data-pay="paynet" class="pay-provider-btn px-3 py-1.5 rounded-lg text-xs font-bold ui-muted transition">Paynet</button>
@@ -470,6 +471,51 @@
           <button type="button" id="btnBuyPro" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white text-sm font-bold transition shadow-lg shadow-indigo-600/30">
             Pro ga oʻtish
           </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Card-to-Card (P2P) Transfer Modal -->
+  <div id="p2pModal" class="no-print hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="ui-surface border rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl my-auto">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-lg font-extrabold flex items-center gap-2">💳 <span id="p2pTitle">Karta orqali toʻlov</span></h3>
+        <button type="button" id="btnCloseP2P" class="p-1 rounded-lg ui-muted hover:opacity-80">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="ui-surface-2 border rounded-xl p-4 space-y-2.5 mb-4">
+        <div class="flex items-center justify-between text-xs ui-muted">
+          <span>Tarif:</span>
+          <span id="p2pPlanLabel" class="font-bold text-indigo-400">PRO (Oylik)</span>
+        </div>
+        <div class="flex items-center justify-between text-sm">
+          <span class="ui-muted text-xs">Toʻlov summasi:</span>
+          <span id="p2pAmountLabel" class="font-extrabold text-emerald-400">15 000 soʻm</span>
+        </div>
+        <div class="pt-2 border-t border-slate-700/40">
+          <div class="text-[11px] ui-muted mb-1">Karta raqami (Humо / Uzcard):</div>
+          <div class="flex items-center justify-between gap-2 bg-slate-950/50 border border-slate-700/60 rounded-lg px-3 py-2">
+            <span id="p2pCardNumber" class="font-mono font-bold text-sm tracking-wider select-all">Yuklanmoqda...</span>
+            <button type="button" id="btnCopyP2PCard" class="px-2.5 py-1 rounded-md bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold">Nusxalash</button>
+          </div>
+          <div id="p2pCardHolder" class="text-xs ui-muted mt-1.5 font-medium"></div>
+        </div>
+      </div>
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs ui-muted mb-1">Oʻtkazma qilgan kartangiz oxirgi 4 raqami yoki izoh:</label>
+          <input type="text" id="p2pNoteInput" placeholder="Masalan: 4582 • Azizbek" class="w-full ui-input border rounded-xl px-3 py-2 text-sm" />
+        </div>
+        <button type="button" id="btnSubmitP2P" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-sm transition">
+          ✅ Toʻlov qildim (Soʻrov yuborish)
+        </button>
+        <div id="p2pSuccessBox" class="hidden rounded-xl bg-emerald-500/15 border border-emerald-500/30 p-3 text-xs space-y-2">
+          <div id="p2pSuccessText" class="text-emerald-300 font-semibold"></div>
+          <a id="p2pTelegramLink" href="#" target="_blank" rel="noopener noreferrer" class="hidden inline-flex items-center justify-center gap-1.5 w-full py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition">
+            ✈️ Telegram adminga chek yuborish
+          </a>
         </div>
       </div>
     </div>
@@ -896,7 +942,7 @@
       billingCycle: "monthly",
       authMode: "signup",
       authMethod: "email",
-      payProvider: "payme",
+      payProvider: "card_p2p",
       token: null,
       history: []
     };
@@ -2094,6 +2140,97 @@ Return ONLY a JSON array of slides matching the exact schema.`;
       state.billingCycle = "yearly";
       updatePricingUI();
     });
+    let pendingP2PPlan = "pro";
+    let cachedP2PConfig = { card_number: "", card_holder: "", admin_telegram: "" };
+
+    async function openP2PModal(planName) {
+      pendingP2PPlan = planName;
+      const prices = { plus: { monthly: "8 000 soʻm", yearly: "88 000 soʻm" }, pro: { monthly: "15 000 soʻm", yearly: "165 000 soʻm" } };
+      const cycleLabel = state.billingCycle === "yearly" ? "Yillik (-8%)" : "Oylik";
+      document.getElementById("p2pPlanLabel").textContent = `${planName.toUpperCase()} (${cycleLabel})`;
+      document.getElementById("p2pAmountLabel").textContent = prices[planName][state.billingCycle];
+      document.getElementById("p2pSuccessBox").classList.add("hidden");
+      document.getElementById("p2pNoteInput").value = "";
+      document.getElementById("pricingModal").classList.add("hidden");
+      document.getElementById("p2pModal").classList.remove("hidden");
+
+      const apiBase = (document.getElementById("backendUrlInput").value.trim() || "https://dekora.onrender.com").replace(/\/$/, "");
+      try {
+        const res = await fetch(apiBase + "/api/payments/config");
+        if (res.ok) {
+          cachedP2PConfig = await res.json();
+        }
+      } catch (e) {}
+      document.getElementById("p2pCardNumber").textContent = cachedP2PConfig.card_number || "Admin kartasi hali sozlanmagan";
+      document.getElementById("p2pCardHolder").textContent = cachedP2PConfig.card_holder ? `Karta egasi: ${cachedP2PConfig.card_holder}` : "";
+    }
+
+    document.getElementById("btnCloseP2P").addEventListener("click", () => {
+      document.getElementById("p2pModal").classList.add("hidden");
+    });
+
+    document.getElementById("btnCopyP2PCard").addEventListener("click", () => {
+      const num = document.getElementById("p2pCardNumber").textContent.trim();
+      if (!num || num.includes("sozlanmagan")) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(num).catch(() => {});
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = num;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+      }
+      showToast("📋 Karta raqami nusxalandi!");
+    });
+
+    document.getElementById("btnSubmitP2P").addEventListener("click", async () => {
+      const note = document.getElementById("p2pNoteInput").value.trim();
+      if (!note) {
+        showToast("Iltimos, karta oxirgi 4 raqamini yoki ismingizni yozing.");
+        return;
+      }
+      const apiBase = (document.getElementById("backendUrlInput").value.trim() || "https://dekora.onrender.com").replace(/\/$/, "");
+      const btn = document.getElementById("btnSubmitP2P");
+      btn.disabled = true;
+      try {
+        const res = await fetch(apiBase + "/api/payments/p2p-submit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": "Bearer " + state.token },
+          body: JSON.stringify({
+            plan: pendingP2PPlan,
+            billing_cycle: state.billingCycle,
+            card_last4: note.slice(0, 30),
+            note: note
+          })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          const box = document.getElementById("p2pSuccessBox");
+          const txt = document.getElementById("p2pSuccessText");
+          const tg = document.getElementById("p2pTelegramLink");
+          txt.textContent = `✅ Buyurtma #${data.payment_id} qabul qilindi (${data.amount_uzs.toLocaleString()} soʻm). Admin tasdiqlagach obunangiz avtomatik yoqiladi!`;
+          const adminTg = data.admin_telegram || cachedP2PConfig.admin_telegram;
+          if (adminTg) {
+            const msg = encodeURIComponent(`Salom! Dekora to'lov cheki: Buyurtma #${data.payment_id}, Tarif: ${pendingP2PPlan.toUpperCase()} (${state.billingCycle}), Summa: ${data.amount_uzs} so'm, Karta/Izoh: ${note}`);
+            tg.href = `https://t.me/${adminTg}?text=${msg}`;
+            tg.classList.remove("hidden");
+          } else {
+            tg.classList.add("hidden");
+          }
+          box.classList.remove("hidden");
+          showToast(`✅ Buyurtma #${data.payment_id} yuborildi!`);
+        } else {
+          showToast(data.detail || "Xatolik yuz berdi");
+        }
+      } catch (e) {
+        showToast("Server bilan bog'lanishda xatolik");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
     async function handleCheckout(planName) {
       const d = I18N[state.lang];
       if (!state.user) {
@@ -2102,7 +2239,11 @@ Return ONLY a JSON array of slides matching the exact schema.`;
         document.getElementById("authModal").classList.remove("hidden");
         return;
       }
-      const apiBase = document.getElementById("backendUrlInput").value.trim().replace(/\/$/, "");
+      if (state.payProvider === "card_p2p") {
+        openP2PModal(planName);
+        return;
+      }
+      const apiBase = (document.getElementById("backendUrlInput").value.trim() || "https://dekora.onrender.com").replace(/\/$/, "");
       if (apiBase && state.token) {
         try {
           const res = await fetch(apiBase + "/api/payments/checkout", {
@@ -2118,13 +2259,27 @@ Return ONLY a JSON array of slides matching the exact schema.`;
           }
         } catch (err) {}
       }
-      state.plan = planName;
-      if (planName === "plus") state.credits += 1000;
-      saveUserState();
-      updateCreditsUI();
-      document.getElementById("pricingModal").classList.add("hidden");
-      showToast(`${d.toastSubscribed} ${planName.toUpperCase()} (${state.payProvider.toUpperCase()})`);
+      showToast("Bu toʻlov tizimi tez orada ulanadi. Hozircha 💳 Karta orqali toʻlovdan foydalaning.");
     }
+
+    // Sync user credits/plan from backend on page load if logged in
+    (async function syncAuthOnBoot() {
+      if (!state.token) return;
+      const apiBase = (document.getElementById("backendUrlInput").value.trim() || "https://dekora.onrender.com").replace(/\/$/, "");
+      try {
+        const res = await fetch(apiBase + "/api/auth/me", { headers: { "Authorization": "Bearer " + state.token } });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.user) {
+            state.user = data.user;
+            state.credits = data.user.credits;
+            state.plan = data.user.plan;
+            saveUserState();
+            updateCreditsUI();
+          }
+        }
+      } catch (e) {}
+    })();
     document.getElementById("btnBuyPlus").addEventListener("click", () => handleCheckout("plus"));
     document.getElementById("btnBuyPro").addEventListener("click", () => handleCheckout("pro"));
 
